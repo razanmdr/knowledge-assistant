@@ -25,14 +25,14 @@ REPORT_SUFFIXES = TABLE_SUFFIXES | {".pdf"}
 MAX_FILES = 12
 PDF_PIECE_CHARS = 6000
 
-PERIOD_RE = re.compile(r"monat|month|datum|date|quartal|quarter|periode|period|woche|week|\bkw\b|jahr|year|zeitraum", re.I)
-TARGET_RE = re.compile(r"\b(ziel|target|plan|soll|budget)\b", re.I)
-ACTUAL_RE = re.compile(r"\b(ist|actual|real)\b", re.I)
+PERIOD_RE = re.compile(r"monat|month|datum|date|quartal|quarter|periode|period|woche|week|\bkw\b|jahr|year|zeitraum|bulan|tanggal|minggu|tahun", re.I)
+TARGET_RE = re.compile(r"\b(ziel|target|plan|soll|budget|rencana)\b", re.I)
+ACTUAL_RE = re.compile(r"\b(ist|actual|real|realisasi|aktual)\b", re.I)
 # columns where a total makes no sense (rates, averages, durations)
-RATE_RE = re.compile(r"%|quote|rate|anteil|verfügbar|pünktlich|ratio|durchschnitt|average|\bø|tage|days|dauer|zeit\b|time\b|score|note", re.I)
+RATE_RE = re.compile(r"%|quote|rate|anteil|verfügbar|pünktlich|ratio|durchschnitt|average|\bø|tage|days|dauer|zeit\b|time\b|score|note|persen|rata|\bhari\b|harga|price|preis", re.I)
 # percentages: changes are reported in percentage points, not as a relative change
-PERCENT_RE = re.compile(r"%|quote|rate|anteil|pünktlich|verfügbar", re.I)
-NOISE_WORDS = {"bericht", "report", "kpi", "kpis", "kennzahlen", "daten", "data", "monatsbericht", "quartalsbericht", "scan"}
+PERCENT_RE = re.compile(r"%|quote|rate|anteil|pünktlich|verfügbar|persen", re.I)
+NOISE_WORDS = {"bericht", "report", "kpi", "kpis", "kennzahlen", "daten", "data", "monatsbericht", "quartalsbericht", "scan", "laporan", "bulanan"}
 
 TEXT = {
     "de": {
@@ -48,6 +48,14 @@ TEXT = {
         "change": "Veränderung",
         "pp": " Pp.",
         "target": "Zielerreichung",
+        "default_title": "Bereichsbericht",
+        "unknown_numbers": "Zahlen im Text, die nicht in den Quelldaten stehen",
+        "progress": {
+            "read": "Lese {file}",
+            "summarize": "Fasse Dokumente zu {division} zusammen",
+            "write": "Schreibe den Bericht",
+            "check": "Prüfe die Zahlen",
+        },
         "headings": ["Management Summary", "{divisions}", "Vergleich der Bereiche", "Risiken und Auffälligkeiten", "Empfehlungen"],
         "system": (
             "Du bist Business-Analyst und schreibst sachliche Management-Berichte auf Deutsch. "
@@ -68,6 +76,47 @@ TEXT = {
             "Schreibe auf Deutsch und gib nur den Bericht aus."
         ),
     },
+    "id": {
+        "created": "Dibuat pada",
+        "sources": "Sumber",
+        "check": "dibuat otomatis, harap diperiksa sebelum dibagikan",
+        "kpis": "Angka kunci (dihitung otomatis)",
+        "metric": "Indikator",
+        "total": "Total",
+        "mean": "Rata-rata",
+        "min": "Minimum",
+        "max": "Maksimum",
+        "change": "Perubahan",
+        "pp": " poin",
+        "target": "Pencapaian target",
+        "headings": ["Ringkasan manajemen", "{divisions}", "Perbandingan antar divisi", "Risiko dan temuan", "Rekomendasi"],
+        "system": (
+            "Kamu adalah analis bisnis yang menulis laporan manajemen yang faktual dalam Bahasa Indonesia. "
+            "Gunakan hanya fakta yang diberikan. Salin angka persis seperti yang tertulis dan jangan menghitung angka baru. "
+            "Jika ada informasi yang tidak tersedia, katakan begitu, jangan menebak."
+        ),
+        "summarize": (
+            "Ringkas kutipan dokumen dari divisi {division} berikut dalam 5 sampai 10 poin. "
+            "Salin semua angka dengan tepat dan sebutkan halamannya dalam kurung, misalnya (hlm. 2).\n\n{text}"
+        ),
+        "merge": "Gabungkan poin-poin tentang divisi {division} ini menjadi paling banyak 10 poin tanpa pengulangan. Salin angka dan halaman dengan tepat.\n\n{text}",
+        "write": (
+            "Tulis laporan manajemen berjudul \"{title}\" berdasarkan fakta berikut.\n\n"
+            "FAKTA (JSON, angka sudah dihitung):\n{facts}\n\n"
+            "Struktur, gunakan persis judul Markdown berikut:\n{headings}\n\n"
+            "3 sampai 6 poin per divisi tentang perkembangan terpenting. "
+            "Di bagian perbandingan, bandingkan divisi tanpa menghitung angka baru. "
+            "Tulis dalam Bahasa Indonesia dan keluarkan hanya laporannya."
+        ),
+        "default_title": "Laporan divisi",
+        "unknown_numbers": "Angka di teks yang tidak ada di data sumber",
+        "progress": {
+            "read": "Membaca {file}",
+            "summarize": "Meringkas dokumen {division}",
+            "write": "Menulis laporan",
+            "check": "Memeriksa angka",
+        },
+    },
     "en": {
         "created": "Created on",
         "sources": "Sources",
@@ -81,6 +130,14 @@ TEXT = {
         "change": "Change",
         "pp": " pp",
         "target": "Target achievement",
+        "default_title": "Division report",
+        "unknown_numbers": "Numbers in the text that are not in the source data",
+        "progress": {
+            "read": "Reading {file}",
+            "summarize": "Summarizing documents for {division}",
+            "write": "Writing the report",
+            "check": "Checking the numbers",
+        },
         "headings": ["Management summary", "{divisions}", "Comparison of divisions", "Risks and anomalies", "Recommendations"],
         "system": (
             "You are a business analyst writing factual management reports in English. "
@@ -128,7 +185,10 @@ class ReportService:
         self.client = client
         self.image_reader = image_reader or ImageReader(ocr_enabled=False)
 
-    def build(self, files: list[tuple[str, bytes]], title: str = "", language: str = "de") -> Report:
+    def build(
+        self, files: list[tuple[str, bytes]], title: str = "", language: str = "de", progress=None
+    ) -> Report:
+        """progress: optional callback receiving {'step', 'total', 'message'} dicts."""
         lang = language if language in TEXT else "de"
         t = TEXT[lang]
         if not files:
@@ -139,16 +199,28 @@ class ReportService:
         if unsupported:
             raise ValueError(f"Unsupported file type: {', '.join(unsupported)} (allowed: .xlsx, .csv, .pdf)")
 
-        divisions = self._read(files)
+        pdf_divisions = {division_key(n)[0] for n, _ in files if PurePath(n).suffix.lower() == ".pdf"}
+        total = len(files) + len(pdf_divisions) + 2
+        done = 0
+
+        def report_progress(kind: str, **values):
+            nonlocal done
+            done += 1
+            if progress:
+                progress({"step": done, "total": total, "message": t["progress"][kind].format(**values)})
+
+        divisions = self._read(files, lambda name: report_progress("read", file=name))
         for division in divisions:
             if division.pdf_text:
+                report_progress("summarize", division=division.name)
                 division.summary = self._summarize(division, lang)
 
-        title = title.strip() or ("Bereichsbericht" if lang == "de" else "Division report")
+        title = title.strip() or t["default_title"]
         facts = [_facts(d, lang) for d in divisions]
         headings = "\n".join(
             "\n".join(f"## {d.name}" for d in divisions) if h == "{divisions}" else f"## {h}" for h in t["headings"]
         )
+        report_progress("write")
         narrative = self.client.chat(
             [
                 {"role": "system", "content": t["system"]},
@@ -162,12 +234,12 @@ class ReportService:
         ).strip()
         narrative = re.sub(r"^#\s+.*\n+", "", narrative)  # we add our own title
 
+        report_progress("check")
         known = known_numbers([json.dumps(facts, ensure_ascii=False), title, *(d.pdf_text for d in divisions)])
         unknown = check_numbers(narrative, known)
         warnings = []
         if unknown:
-            label = "Zahlen im Text, die nicht in den Quelldaten stehen" if lang == "de" else "Numbers in the text that are not in the source data"
-            warnings.append(f"{label}: {', '.join(unknown)}")
+            warnings.append(f"{t['unknown_numbers']}: {', '.join(unknown)}")
 
         sources = ", ".join(name for d in divisions for name in d.files)
         markdown = "\n\n".join(
@@ -181,9 +253,11 @@ class ReportService:
         charts = [c for d in divisions if (c := chart(d, lang))]
         return Report(title, markdown.strip() + "\n", charts, warnings, [d.name for d in divisions])
 
-    def _read(self, files: list[tuple[str, bytes]]) -> list[Division]:
+    def _read(self, files: list[tuple[str, bytes]], on_file=None) -> list[Division]:
         divisions: dict[str, Division] = {}
         for name, data in files:
+            if on_file:
+                on_file(name)
             key, label = division_key(name)
             division = divisions.setdefault(key, Division(label))
             division.files.append(name)
@@ -359,7 +433,7 @@ def fmt(value: float | None, lang: str, signed: bool = False, suffix: str = "") 
     text = f"{value:+,.{decimals}f}" if signed else f"{value:,.{decimals}f}"
     if "." in text:
         text = text.rstrip("0").rstrip(".")  # 97.50 -> 97.5
-    if lang == "de":
+    if lang in ("de", "id"):  # both use 1.234,5
         text = text.replace(",", "§").replace(".", ",").replace("§", ".")
     return text + suffix
 

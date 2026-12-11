@@ -55,3 +55,18 @@ def test_init_upgrades_a_v1_table():
     store.init()
 
     assert store.documents() == [{"source": "old.md", "access": "public", "chunks": 1, "has_images": False}]
+
+
+def test_init_drops_the_index_when_the_embedding_size_changes():
+    small = PgVectorStore(DATABASE_URL, dim=3)
+    with small._connect() as conn:
+        conn.execute("DROP TABLE IF EXISTS chunks")
+    small.init()
+    small.replace_all([Chunk("a.md", None, "alpha")], [[1, 0, 0]])
+
+    bigger = PgVectorStore(DATABASE_URL, dim=4)
+    bigger.init()
+
+    assert bigger.stats() == {"documents": 0, "chunks": 0}
+    bigger.replace_all([Chunk("b.md", None, "beta")], [[0, 1, 0, 0]])
+    assert [h.content for h in bigger.search([0, 1, 0, 0], k=1)] == ["beta"]

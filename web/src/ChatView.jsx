@@ -1,26 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
-import { api } from "./api.js";
+import { stream } from "./api.js";
 
-const EXAMPLES = [
-  "What is the warranty period of the NL-200 lens module?",
-  "Wie läuft die Wareneingangsprüfung ab?",
-  "Wie viele Reklamationen hatte Optikwerk?",
-];
-
-const GROUP_LABELS = { hr: "HR", qa: "QA" };
-
-export default function ChatView({ chat, onMessage }) {
+export default function ChatView({ chat, examples, t, onMessage, onReplaceLast }) {
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const endRef = useRef(null);
+  const last = chat.messages[chat.messages.length - 1];
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [chat.messages.length, loading]);
-
-  useEffect(() => setError(""), [chat.id]);
+  }, [chat.messages.length, last?.text, loading]);
 
   async function ask(text) {
     const q = text.trim();
@@ -29,32 +20,50 @@ export default function ChatView({ chat, onMessage }) {
     setQuestion("");
     setError("");
     onMessage(chatId, { role: "user", text: q });
+    onMessage(chatId, { role: "assistant", text: "", streaming: true });
     setLoading(true);
+    let answer = "";
+    let finished = false;
     try {
-      const res = await api("/ask", { method: "POST", body: JSON.stringify({ question: q }) });
-      onMessage(chatId, { role: "assistant", text: res.answer, sources: res.sources });
+      await stream("/ask/stream", { body: JSON.stringify({ question: q }) }, (event) => {
+        if (event.type === "token") {
+          answer += event.text;
+          onReplaceLast(chatId, { role: "assistant", text: answer, streaming: true });
+        } else if (event.type === "done") {
+          finished = true;
+          onReplaceLast(chatId, { role: "assistant", text: event.answer, sources: event.sources });
+        } else if (event.type === "error") {
+          finished = true;
+          onReplaceLast(chatId, null);
+          setError(event.detail);
+        }
+      });
+      if (!finished) throw new Error(t("apiOffline"));
     } catch (e) {
+      onReplaceLast(chatId, null);
       setError(e.message);
     } finally {
       setLoading(false);
     }
   }
 
+  const waiting = loading && last?.streaming && !last.text;
+
   return (
     <>
       <header className="topbar">
-        <h1>{chat.title}</h1>
-        <span className="muted small">Answers only from documents you may read, with sources</span>
+        <h1>{chat.title || t("newChat")}</h1>
+        <span className="muted small">{t("chatSubtitle")}</span>
       </header>
 
       <main className="chat">
         <div className="thread">
           {chat.messages.length === 0 && (
             <div className="empty">
-              <h2>How can I help?</h2>
-              <p className="muted">Ask about products, processes or IT, in English or German.</p>
+              <h2>{t("howCanIHelp")}</h2>
+              <p className="muted">{t("askAbout")}</p>
               <div className="examples">
-                {EXAMPLES.map((example) => (
+                {examples.map((example) => (
                   <button key={example} className="example" onClick={() => ask(example)}>
                     {example}
                   </button>
@@ -62,10 +71,10 @@ export default function ChatView({ chat, onMessage }) {
               </div>
             </div>
           )}
-          {chat.messages.map((message, i) => (
-            <Message key={i} {...message} />
-          ))}
-          {loading && <div className="msg assistant muted">Searching documents…</div>}
+          {chat.messages.map((message, i) =>
+            message.streaming && !message.text ? null : <Message key={i} {...message} t={t} />,
+          )}
+          {waiting && <div className="msg assistant muted">{t("searching")}</div>}
           <div ref={endRef} />
         </div>
       </main>
@@ -86,11 +95,11 @@ export default function ChatView({ chat, onMessage }) {
           <input
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Ask a question…"
-            aria-label="Question"
+            placeholder={t("askPlaceholder")}
+            aria-label={t("question")}
           />
           <button type="submit" disabled={loading || !question.trim()}>
-            Send
+            {t("send")}
           </button>
         </form>
       </div>
@@ -98,26 +107,26 @@ export default function ChatView({ chat, onMessage }) {
   );
 }
 
-function Message({ role, text, sources }) {
+function Message({ role, text, sources, streaming, t }) {
   return (
-    <div className={`msg ${role}`} data-testid={`msg-${role}`}>
+    <div className={`msg ${role}${streaming ? " streaming" : ""}`} data-testid={`msg-${role}`}>
       <div className="text">{role === "assistant" ? <Markdown>{text}</Markdown> : text}</div>
       {sources?.length > 0 && (
         <details className="sources">
-          <summary>{sources.length} sources</summary>
+          <summary>{t("sources", { n: sources.length })}</summary>
           <ol>
             {sources.map((s, i) => (
               <li key={i}>
                 <strong>
                   {s.source}
-                  {s.page ? `, p. ${s.page}` : ""}
+                  {s.page ? `, ${t("page")} ${s.page}` : ""}
                 </strong>{" "}
                 {s.kind === "ocr" && <span className="badge">OCR</span>}
-                {s.kind === "vision" && <span className="badge">Image</span>}
-                {s.access && s.access !== "public" && (
-                  <span className="badge restricted">{GROUP_LABELS[s.access] ?? s.access}</span>
-                )}{" "}
-                <span className="muted">({Math.round(s.score * 100)}% match)</span>
+                {s.kind === "vision" && <span className="badge">{t("image")}</span>}
+                {s.access && s.access !== "public" && <span className="badge restricted">{s.access.toUpperCase()}</span>}{" "}
+                <span className="muted">
+                  ({Math.round(s.score * 100)}% {t("match")})
+                </span>
                 <p>{s.excerpt}</p>
               </li>
             ))}

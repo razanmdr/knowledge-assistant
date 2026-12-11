@@ -1,0 +1,6 @@
+Taruh dokumen usaha di folder ini (.pdf, .md, .txt, .png, .jpg), lalu klik "Indeks ulang" di aplikasi (khusus admin).
+
+File langsung di folder ini bisa dibaca semua pengguna. File di subfolder hanya untuk pengguna yang
+punya peran dengan nama folder itu (lihat users.json), misalnya bebek/ untuk peran "bebek".
+
+Semua dokumen contoh di sini FIKTIF untuk demo, bukan data usaha sungguhan dan bukan saran dokter hewan.

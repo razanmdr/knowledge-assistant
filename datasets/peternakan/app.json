@@ -1,0 +1,25 @@
+{
+  "name": "Ternak & Burung Sumber Rejeki (contoh)",
+  "examples": {
+    "id": [
+      "Berapa harga DOD itik hibrida kalau beli 100 ekor?",
+      "Berapa suhu mesin tetas untuk telur itik?",
+      "Bagaimana cara mengirim lovebird ke luar kota?"
+    ],
+    "en": [
+      "How much is a hybrid duckling when buying 100?",
+      "What temperature should the duck egg incubator have?",
+      "How are lovebirds shipped to other cities?"
+    ],
+    "de": [
+      "Was kostet ein Hybrid-Entenküken ab 100 Stück?",
+      "Welche Temperatur braucht der Brutapparat für Enteneier?",
+      "Wie werden Unzertrennliche verschickt?"
+    ]
+  },
+  "login_hint": {
+    "id": "Akun demo: admin (pemilik), kandang (itik), toko (lovebird), keuangan – kata sandi semuanya „demo“.",
+    "en": "Demo accounts: admin (owner), kandang (ducks), toko (lovebirds), keuangan (finance) – password “demo” for all.",
+    "de": "Demo-Konten: admin (Inhaber), kandang (Enten), toko (Unzertrennliche), keuangan (Finanzen) – Passwort jeweils „demo“."
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "_comment": "Demo users, password for all: demo. New hash: python -m app.users \"password\"",
+  "users": [
+    {
+      "id": "lena",
+      "name": "Lena Schmidt",
+      "department": "IT (Admin)",
+      "roles": [
+        "admin"
+      ],
+      "password_hash": "pbkdf2_sha256$200000$dQfUM4kV3Jm69DE3wtSUYQ==$iUfeKurVY2JdY6oONVCuXlxL8dLiZr+ZUhuiu2rnaY0="
+    },
+    {
+      "id": "anna",
+      "name": "Anna Becker",
+      "department": "Personal (HR)",
+      "roles": [
+        "hr"
+      ],
+      "password_hash": "pbkdf2_sha256$200000$LTjC1LenyvTtqj4L0D3Eww==$c7lWot2+U/x4P5bMee8RwAAidNrflkmym2off+z4Frc="
+    },
+    {
+      "id": "max",
+      "name": "Max Weber",
+      "department": "Qualitätssicherung",
+      "roles": [
+        "qa"
+      ],
+      "password_hash": "pbkdf2_sha256$200000$c47bLDEjoVNZFErgZpKAJg==$3Pa2ABEP4yuMmDCFxOhzldM6XbOH/rNJBETzbXz8pUk="
+    },
+    {
+      "id": "gast",
+      "name": "Gast",
+      "department": "Ohne besondere Rechte",
+      "roles": [],
+      "password_hash": "pbkdf2_sha256$200000$uqoA/ce9wmb2JdCdE62iAg==$cRSryOTCJ0lQvMkmod9NT70FoE317pLTP6PiuoFYjuk="
+    }
+  ]
+}

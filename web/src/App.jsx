@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
-import { api, setUser } from "./api.js";
+import { useEffect, useMemo, useState } from "react";
+import { api, setToken, setUnauthorizedHandler } from "./api.js";
 import ChatView from "./ChatView.jsx";
+import { initialLanguage, translator } from "./i18n.js";
+import Login, { LanguagePicker } from "./Login.jsx";
 import ReportView from "./ReportView.jsx";
-import { load, save } from "./storage.js";
+import { load, remove, save } from "./storage.js";
 
-const USER_KEY = "knowledge-assistant.user";
+const SESSION_KEY = "knowledge-assistant.session";
+const LANG_KEY = "knowledge-assistant.lang";
 const chatsKey = (userId) => `knowledge-assistant.chats.${userId}`;
-const GROUP_LABELS = { hr: "HR", qa: "QA" };
 
-const newChat = () => ({ id: `${Date.now()}-${Math.random()}`, title: "New chat", messages: [] });
+const newChat = () => ({ id: `${Date.now()}-${Math.random()}`, title: "", messages: [] });
 
 function loadChats(userId) {
   const saved = load(chatsKey(userId), null);
@@ -16,65 +18,101 @@ function loadChats(userId) {
 }
 
 export default function App() {
-  const [users, setUsers] = useState([]);
-  const [userId, setUserId] = useState(() => load(USER_KEY, ""));
+  const [lang, setLangState] = useState(() => initialLanguage(load(LANG_KEY, "")));
+  const t = useMemo(() => translator(lang), [lang]);
+  const [config, setConfig] = useState(null);
+  const [session, setSession] = useState(() => load(SESSION_KEY, null));
+  const [notice, setNotice] = useState("");
+
+  setToken(session?.token);
+
+  function setLang(code) {
+    setLangState(code);
+    save(LANG_KEY, code);
+  }
+
+  function signOut(message = "") {
+    remove(SESSION_KEY);
+    setToken("");
+    setSession(null);
+    setNotice(message);
+  }
+
+  useEffect(() => {
+    api("/config").then(setConfig).catch(() => setConfig(null));
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => signOut(t("sessionExpired")));
+  }, [t]);
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  if (!session) {
+    return (
+      <Login
+        config={config}
+        lang={lang}
+        setLang={setLang}
+        t={t}
+        notice={notice}
+        onLogin={(result) => {
+          save(SESSION_KEY, result);
+          setToken(result.token);
+          setNotice("");
+          setSession(result);
+        }}
+      />
+    );
+  }
+
+  return (
+    <Workspace
+      key={session.user.id}
+      user={session.user}
+      config={config}
+      lang={lang}
+      setLang={setLang}
+      t={t}
+      onSignOut={() => signOut()}
+    />
+  );
+}
+
+function Workspace({ user, config, lang, setLang, t, onSignOut }) {
   const [view, setView] = useState("chat");
-  const [chats, setChats] = useState(() => loadChats(userId));
+  const [chats, setChats] = useState(() => loadChats(user.id));
   const [activeId, setActiveId] = useState(() => chats[0].id);
   const [documents, setDocuments] = useState(null);
   const [indexing, setIndexing] = useState(false);
   const [notice, setNotice] = useState("");
   const [report, setReport] = useState(null);
 
-  const user = users.find((u) => u.id === userId);
-  const isAdmin = user?.roles.includes("admin");
+  const isAdmin = user.roles.includes("admin");
   const active = chats.find((c) => c.id === activeId) ?? chats[0];
-
-  setUser(userId);
-
-  // Load the demo users once; pick the saved one, else the first admin.
-  useEffect(() => {
-    api("/users")
-      .then((list) => {
-        setUsers(list);
-        if (!list.some((u) => u.id === userId)) {
-          switchUser((list.find((u) => u.roles.includes("admin")) ?? list[0])?.id ?? "");
-        }
-      })
-      .catch(() => setUsers([]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const loadDocuments = () => api("/documents").then(setDocuments).catch(() => setDocuments(null));
 
   useEffect(() => {
     loadDocuments();
-  }, [userId]);
+  }, []);
 
-  useEffect(() => save(chatsKey(userId), chats), [chats, userId]);
+  useEffect(() => save(chatsKey(user.id), chats), [chats, user.id]);
 
-  function switchUser(id) {
-    setUser(id);
-    setUserId(id);
-    save(USER_KEY, id);
-    const userChats = loadChats(id);
-    setChats(userChats);
-    setActiveId(userChats[0].id);
-    setNotice("");
-  }
+  const updateChat = (chatId, change) => setChats((all) => all.map((c) => (c.id === chatId ? change(c) : c)));
 
   const addMessage = (chatId, message) =>
-    setChats((all) =>
-      all.map((c) =>
-        c.id !== chatId
-          ? c
-          : {
-              ...c,
-              title: c.messages.length === 0 ? message.text.slice(0, 48) : c.title,
-              messages: [...c.messages, message],
-            },
-      ),
-    );
+    updateChat(chatId, (c) => ({
+      ...c,
+      title: c.messages.length === 0 ? message.text.slice(0, 48) : c.title,
+      messages: [...c.messages, message],
+    }));
+
+  // used while an answer streams in: replace the last (assistant) message, or drop it with null
+  const replaceLast = (chatId, message) =>
+    updateChat(chatId, (c) => ({ ...c, messages: [...c.messages.slice(0, -1), ...(message ? [message] : [])] }));
 
   function startNewChat() {
     setView("chat");
@@ -104,36 +142,35 @@ export default function App() {
       <aside className="sidebar no-print">
         <div className="brand">
           <span className="logo">KA</span>
-          <span>Knowledge Assistant</span>
+          <span className="brand-name" title={config?.name}>
+            {config?.name ?? "Knowledge Assistant"}
+          </span>
         </div>
 
-        {users.length > 0 && (
-          <label className="user-switch">
-            <span className="small muted">Signed in as (demo)</span>
-            <select value={userId} onChange={(e) => switchUser(e.target.value)} aria-label="User">
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} · {u.department}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <div className="account">
+          <div>
+            <strong data-testid="user-name">{user.name}</strong>
+            <span className="small muted">{user.department}</span>
+          </div>
+          <button className="link" onClick={onSignOut}>
+            {t("signOut")}
+          </button>
+        </div>
 
         <div className="nav">
           <button className={view === "chat" ? "active" : ""} onClick={() => setView("chat")}>
-            Chat
+            {t("chat")}
           </button>
           <button className={view === "report" ? "active" : ""} onClick={() => setView("report")}>
-            Create report
+            {t("createReport")}
           </button>
         </div>
 
         <nav className="section chats">
           <div className="section-head">
-            <h2>Chats</h2>
+            <h2>{t("chats")}</h2>
             <button className="link" onClick={startNewChat}>
-              + New chat
+              {t("newChatButton")}
             </button>
           </div>
           <ul className="chat-list">
@@ -145,9 +182,9 @@ export default function App() {
                     setActiveId(c.id);
                     setView("chat");
                   }}
-                  title={c.title}
+                  title={c.title || t("newChat")}
                 >
-                  {c.title}
+                  {c.title || t("newChat")}
                 </button>
               </li>
             ))}
@@ -156,27 +193,31 @@ export default function App() {
 
         <section className="section documents">
           <div className="section-head">
-            <h2>Documents</h2>
+            <h2>{t("documents")}</h2>
             {isAdmin && (
               <button className="link" onClick={reindex} disabled={indexing}>
-                {indexing ? "Indexing…" : "Re-index"}
+                {indexing ? t("indexing") : t("reindex")}
               </button>
             )}
           </div>
           {documents === null ? (
-            <p className="muted small">API offline</p>
+            <p className="muted small">{t("apiOffline")}</p>
           ) : documents.length === 0 ? (
-            <p className="muted small">{isAdmin ? "Nothing indexed yet. Click Re-index." : "No documents for your role."}</p>
+            <p className="muted small">{isAdmin ? t("nothingIndexed") : t("noDocsForRole")}</p>
           ) : (
             <ul className="doc-list">
               {documents.map((d) => (
                 <li key={d.source} title={d.source}>
                   <span className="doc-icon">{d.source.split(".").pop().toUpperCase()}</span>
                   <span className="doc-name">{d.source}</span>
-                  {d.has_images && <span className="badge" title="Contains scanned pages or images">IMG</span>}
+                  {d.has_images && (
+                    <span className="badge" title={t("hasImages")}>
+                      IMG
+                    </span>
+                  )}
                   {d.access !== "public" && (
-                    <span className="badge restricted" title={`Only for role ${d.access}`}>
-                      {GROUP_LABELS[d.access] ?? d.access}
+                    <span className="badge restricted" title={t("onlyForRole", { role: d.access })}>
+                      {d.access.toUpperCase()}
                     </span>
                   )}
                 </li>
@@ -189,16 +230,25 @@ export default function App() {
             </p>
           )}
           <p className="muted small" data-testid="stats">
-            {documents ? `${documents.length} documents · ${totalChunks} chunks` : ""}
+            {documents ? t("stats", { docs: documents.length, chunks: totalChunks }) : ""}
           </p>
         </section>
+
+        <LanguagePicker lang={lang} setLang={setLang} t={t} />
       </aside>
 
       <div className="main">
         {view === "chat" ? (
-          <ChatView key={`${userId}-${active.id}`} chat={active} onMessage={addMessage} />
+          <ChatView
+            key={active.id}
+            chat={active}
+            examples={config?.examples?.[lang] ?? config?.examples?.en ?? []}
+            t={t}
+            onMessage={addMessage}
+            onReplaceLast={replaceLast}
+          />
         ) : (
-          <ReportView report={report} onReport={setReport} />
+          <ReportView report={report} onReport={setReport} lang={lang} t={t} />
         )}
       </div>
     </div>

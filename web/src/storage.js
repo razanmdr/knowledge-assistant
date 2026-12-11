@@ -15,3 +15,11 @@ export function save(key, value) {
     /* ignore */
   }
 }
+
+export function remove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* ignore */
+  }
+}

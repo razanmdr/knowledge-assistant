@@ -1,0 +1,25 @@
+{
+  "name": "Nordlicht Optics (fiktiv)",
+  "examples": {
+    "de": [
+      "Wie läuft die Wareneingangsprüfung ab?",
+      "Wie viele Reklamationen hatte Optikwerk?",
+      "Wie lange gilt die Garantie für das NL-200?"
+    ],
+    "en": [
+      "What is the warranty period of the NL-200 lens module?",
+      "How do I request VPN access?",
+      "How does the incoming goods inspection work?"
+    ],
+    "id": [
+      "Bagaimana proses pemeriksaan barang masuk?",
+      "Berapa lama garansi modul lensa NL-200?",
+      "Bagaimana cara meminta akses VPN?"
+    ]
+  },
+  "login_hint": {
+    "de": "Demo-Konten: lena (Admin), anna (HR), max (QA), gast – Passwort jeweils „demo“.",
+    "en": "Demo accounts: lena (admin), anna (HR), max (QA), gast – password “demo” for all.",
+    "id": "Akun demo: lena (admin), anna (HR), max (QA), gast – kata sandi semuanya “demo”."
+  }
+}

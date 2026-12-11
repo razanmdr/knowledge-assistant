@@ -1,8 +1,8 @@
 FROM python:3.12-slim
 
-# Tesseract OCR with German and English language data
+# Tesseract OCR with German, English and Indonesian language data
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng tesseract-ocr-ind \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

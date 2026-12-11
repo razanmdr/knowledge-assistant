@@ -9,4 +9,4 @@
 | `qualitaet.xlsx` | Complaints, incoming inspections, defect rate |
 | `logistik.xlsx` + `logistik_bericht.pdf` | Deliveries, punctuality, lead time, and a **scanned** report (read with OCR) |
 
-In the web app, open **Create report** and drop all six files at once.
+In the web app, open **Create report** and drop all six files at once (`DATASET=nordlicht`).

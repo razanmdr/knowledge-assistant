@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api } from "./api.js";
+import { stream } from "./api.js";
+import { LANGUAGES } from "./i18n.js";
 
 const ACCEPT = ".xlsx,.csv,.pdf";
 
-export default function ReportView({ report, onReport }) {
+export default function ReportView({ report, onReport, lang, t }) {
   const [files, setFiles] = useState([]);
   const [title, setTitle] = useState("");
-  const [language, setLanguage] = useState("de");
+  const [language, setLanguage] = useState(lang);
+  const [progress, setProgress] = useState(null);
   const [loading, setLoading] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
@@ -35,9 +37,21 @@ export default function ReportView({ report, onReport }) {
     form.append("title", title);
     form.append("language", language);
     setError("");
+    setProgress(null);
     setLoading(true);
+    let finished = false;
     try {
-      onReport(await api("/reports", { method: "POST", body: form }));
+      await stream("/reports/stream", { body: form }, (event) => {
+        if (event.type === "progress") setProgress(event);
+        else if (event.type === "done") {
+          finished = true;
+          onReport(event.report);
+        } else if (event.type === "error") {
+          finished = true;
+          setError(event.detail);
+        }
+      });
+      if (!finished) throw new Error(t("apiOffline"));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -57,8 +71,8 @@ export default function ReportView({ report, onReport }) {
   return (
     <>
       <header className="topbar no-print">
-        <h1>Create report</h1>
-        <span className="muted small">Numbers are calculated in Python, the model only writes the text</span>
+        <h1>{t("createReport")}</h1>
+        <span className="muted small">{t("reportSubtitle")}</span>
       </header>
 
       <main className="chat">
@@ -78,17 +92,15 @@ export default function ReportView({ report, onReport }) {
                 addFiles(e.dataTransfer.files);
               }}
             >
-              <strong>Drop Excel, CSV or PDF files here</strong>
-              <span className="muted small">
-                or click to choose · one file per division, e.g. vertrieb.xlsx + vertrieb_bericht.pdf
-              </span>
+              <strong>{t("dropFiles")}</strong>
+              <span className="muted small">{t("dropHint")}</span>
               <input
                 ref={inputRef}
                 type="file"
                 multiple
                 accept={ACCEPT}
                 hidden
-                aria-label="Files"
+                aria-label={t("files")}
                 onChange={(e) => {
                   addFiles(e.target.files);
                   e.target.value = "";
@@ -106,10 +118,10 @@ export default function ReportView({ report, onReport }) {
                     <button
                       type="button"
                       className="link"
-                      aria-label={`Remove ${f.name}`}
+                      aria-label={t("removeFile", { name: f.name })}
                       onClick={() => setFiles((all) => all.filter((x) => x !== f))}
                     >
-                      Remove
+                      {t("remove")}
                     </button>
                   </li>
                 ))}
@@ -121,28 +133,40 @@ export default function ReportView({ report, onReport }) {
                 className="field"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Report title (optional)"
-                aria-label="Report title"
+                placeholder={t("reportTitlePlaceholder")}
+                aria-label={t("reportTitle")}
               />
               <select
                 className="field"
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
-                aria-label="Language"
+                aria-label={t("reportLanguage")}
               >
-                <option value="de">Deutsch</option>
-                <option value="en">English</option>
+                {Object.entries(LANGUAGES).map(([code, name]) => (
+                  <option key={code} value={code}>
+                    {name}
+                  </option>
+                ))}
               </select>
               <button type="submit" disabled={!files.length || loading}>
-                {loading ? "Generating…" : "Generate report"}
+                {loading ? t("generating") : t("generate")}
               </button>
             </div>
 
             {loading && (
-              <p className="muted small" role="status">
-                Reading files, calculating figures and writing the report… {elapsed}s. With a local model this can
-                take a few minutes.
-              </p>
+              <div className="progress" role="status">
+                {progress && (
+                  <>
+                    <div className="progress-bar" aria-hidden="true">
+                      <span style={{ width: `${(progress.step / progress.total) * 100}%` }} />
+                    </div>
+                    <strong>
+                      {progress.step}/{progress.total} · {progress.message}
+                    </strong>
+                  </>
+                )}
+                <span className="muted small">{t("working", { seconds: elapsed })}</span>
+              </div>
             )}
             {error && (
               <div className="error" role="alert">
@@ -155,10 +179,10 @@ export default function ReportView({ report, onReport }) {
             <article className="report" data-testid="report">
               <div className="report-actions no-print">
                 <button type="button" className="secondary" onClick={download}>
-                  Download Markdown
+                  {t("downloadMd")}
                 </button>
                 <button type="button" className="secondary" onClick={() => window.print()}>
-                  Print / save as PDF
+                  {t("print")}
                 </button>
               </div>
               {report.warnings.map((w) => (
@@ -169,9 +193,9 @@ export default function ReportView({ report, onReport }) {
               <Markdown remarkPlugins={[remarkGfm]}>{report.markdown}</Markdown>
               {report.charts.length > 0 && (
                 <section className="charts">
-                  <h2>Charts</h2>
+                  <h2>{t("charts")}</h2>
                   {report.charts.map((c) => (
-                    <img key={c.title} src={`data:image/png;base64,${c.png}`} alt={`Chart: ${c.title}`} />
+                    <img key={c.title} src={`data:image/png;base64,${c.png}`} alt={t("chart", { title: c.title })} />
                   ))}
                 </section>
               )}

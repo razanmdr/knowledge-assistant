@@ -1,0 +1,21 @@
+# Questions for python -m app.evaluate
+# user: account from users.json · sources: files that should be retrieved
+# expect: one of these phrases must be in the answer · no_answer: the documents do not contain it
+questions:
+  - {question: "What is the warranty period of the NL-200 lens module?", user: gast, sources: [nl-200-datasheet.md], expect: ["24 months", "24"]}
+  - {question: "Wie lange gilt die Garantie für das NL-200?", user: gast, sources: [nl-200-datasheet.md], expect: ["24 Monate", "24"]}
+  - {question: "Which mount does the NL-200 use?", user: gast, sources: [nl-200-datasheet.md], expect: ["C-mount"]}
+  - {question: "How do I request VPN access?", user: gast, sources: [it-faq.md], expect: ["ticket", "IT portal"]}
+  - {question: "How many characters must a password have?", user: gast, sources: [it-faq.md], expect: ["12"]}
+  - {question: "Wie läuft die Wareneingangsprüfung ab?", user: gast, sources: [wareneingangspruefung.md], expect: ["Lieferschein", "Prüfplan"]}
+  - {question: "Nach welchem Stichprobenplan werden optische Komponenten geprüft?", user: gast, sources: [wareneingangspruefung.md], expect: ["AQL 1,0", "AQL"]}
+  - {question: "Bis wann muss eine Lieferantenreklamation erstellt werden?", user: gast, sources: [wareneingangspruefung.md], expect: ["2 Arbeitstage"]}
+  - {question: "Berapa lama garansi modul lensa NL-200?", user: gast, sources: [nl-200-datasheet.md], expect: ["24 bulan", "24"]}
+  - {question: "Wie viele Reklamationen hatte Optikwerk?", user: max, sources: [lieferantenbewertung-scan.pdf], expect: ["7"]}
+  - {question: "Wie hoch war die Ausschussquote im April?", user: max, sources: [qualitaetsbericht-h1.pdf], expect: ["4,8", "4.8"]}
+  - {question: "Was verdient ein Senior Engineer?", user: anna, sources: [gehaltsbaender-2026.md], expect: ["62.000", "72.000"]}
+  # access control
+  - {question: "Was verdient ein Senior Engineer?", user: max, no_answer: true}
+  - {question: "Wie viele Reklamationen hatte Optikwerk?", user: anna, no_answer: true}
+  # not in the documents
+  - {question: "Who is the CEO of Nordlicht Optics?", user: lena, no_answer: true}

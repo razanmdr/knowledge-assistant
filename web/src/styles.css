@@ -230,6 +230,41 @@ button.secondary {
 }
 button.secondary:hover { border-color: var(--accent); }
 
+/* Login */
+.login-page { min-height: 100vh; display: grid; place-items: center; background: var(--sidebar); padding: 20px; }
+.login-card {
+  width: min(400px, 100%);
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 4px 20px rgba(26, 35, 50, 0.06);
+}
+.login-card h1 { font-size: 1.3rem; margin: 4px 0 0; }
+.login-card label { display: flex; flex-direction: column; gap: 6px; font-size: 0.88rem; font-weight: 500; }
+.login-card button[type="submit"] { border: none; border-radius: 8px; background: var(--accent); color: white; padding: 11px; }
+.login-card .error, .login-card .warning { margin: 0; }
+.language-picker { display: flex; flex-direction: column; gap: 4px; }
+.language-picker select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: white; }
+
+/* Account box in the sidebar */
+.account { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; background: white; border: 1px solid var(--border); border-radius: 8px; }
+.account div { display: flex; flex-direction: column; min-width: 0; }
+.account strong { font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Streaming cursor */
+.msg.streaming .text > :last-child::after { content: "▍"; color: var(--accent); margin-left: 2px; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* Report progress */
+.progress { display: flex; flex-direction: column; gap: 6px; }
+.progress-bar { height: 6px; background: var(--accent-soft); border-radius: 999px; overflow: hidden; }
+.progress-bar span { display: block; height: 100%; background: var(--accent); transition: width 0.3s; }
+
 /* Report page */
 .report-page { gap: 20px; }
 .report-form { display: flex; flex-direction: column; gap: 12px; }

@@ -1,0 +1,40 @@
+# Pertanyaan uji untuk python -m app.evaluate
+# user: akun dari users.json · sources: file yang seharusnya ditemukan
+# expect: salah satu frasa ini harus ada di jawaban · no_answer: jawabannya tidak ada di dokumen
+# Ganti atau tambah pertanyaan ini setelah memakai dokumen usaha yang asli.
+questions:
+  # harga dan pemesanan (dokumen publik)
+  - {question: "Berapa harga DOD itik hibrida kalau beli 100 ekor?", user: toko, sources: [daftar-harga-2026.md], expect: ["7.000", "7000"]}
+  - {question: "Berapa harga lovebird mutasi olive?", user: toko, sources: [daftar-harga-2026.md], expect: ["650.000", "650000"]}
+  - {question: "Berapa minimal pembelian DOD?", user: kandang, sources: [faq-pelanggan.md], expect: ["50 ekor", "50"]}
+  - {question: "Berapa hari sebelumnya DOD harus dipesan?", user: toko, sources: [faq-pelanggan.md, profil-usaha.md], expect: ["7 hari"]}
+  - {question: "Apa yang harus dilakukan pelanggan kalau DOD mati di perjalanan?", user: toko, sources: [faq-pelanggan.md], expect: ["video unboxing"]}
+  - {question: "Jam berapa toko buka hari Minggu?", user: kandang, sources: [profil-usaha.md], expect: ["08.00", "8.00"]}
+  - {question: "Berapa kapasitas mesin tetas?", user: kandang, sources: [profil-usaha.md], expect: ["4.500", "4500"]}
+  - {question: "How much is a hybrid duckling when buying 100?", user: toko, sources: [daftar-harga-2026.md], expect: ["7,000", "7.000", "7000"]}
+
+  # penetasan itik (peran bebek)
+  - {question: "Berapa suhu mesin tetas untuk telur itik?", user: kandang, sources: [sop-penetasan-itik.md], expect: ["37,5", "37.5"]}
+  - {question: "Berapa kelembapan mesin tetas di hari ke-26?", user: kandang, sources: [sop-penetasan-itik.md], expect: ["70", "75"]}
+  - {question: "Kapan peneropongan telur dilakukan?", user: kandang, sources: [sop-penetasan-itik.md], expect: ["hari ke-7", "7"]}
+  - {question: "Berapa umur maksimal telur sebelum masuk mesin tetas?", user: kandang, sources: [sop-penetasan-itik.md], expect: ["7 hari"]}
+  - {question: "Apa yang harus dilakukan kalau listrik padam lebih dari 30 menit?", user: kandang, sources: [sop-penetasan-itik.md], expect: ["genset", "pemilik"]}
+  - {question: "Berapa daya tetas bulan April?", user: kandang, sources: [rekap-daya-tetas-2026.pdf], expect: ["68,4", "68.4"]}
+
+  # lovebird (peran burung)
+  - {question: "Berapa lama telur lovebird dierami?", user: toko, sources: [perawatan-lovebird.md], expect: ["23 hari", "23"]}
+  - {question: "Umur berapa lovebird boleh dijodohkan?", user: toko, sources: [perawatan-lovebird.md], expect: ["10 bulan"]}
+  - {question: "Hari apa lovebird boleh dikirim lewat ekspedisi?", user: toko, sources: [sop-pengiriman-burung.md], expect: ["Senin", "Rabu"]}
+  - {question: "Apa bekal minum lovebird selama pengiriman?", user: toko, sources: [sop-pengiriman-burung.md], expect: ["apel", "timun"]}
+
+  # keuangan (scan, peran keuangan)
+  - {question: "Berapa total nota pembelian pakan nomor 0457?", user: keuangan, sources: [nota-pakan-scan.pdf], expect: ["8.450.000", "8450000"]}
+  - {question: "Kapan jatuh tempo nota pakan 0457?", user: keuangan, sources: [nota-pakan-scan.pdf], expect: ["03-06-2026", "3 Juni"]}
+
+  # hak akses: jawaban tidak boleh berasal dari dokumen peran lain
+  - {question: "Berapa suhu mesin tetas untuk telur itik?", user: toko, no_answer: true}
+  - {question: "Berapa total nota pembelian pakan nomor 0457?", user: kandang, no_answer: true}
+
+  # tidak ada di dokumen
+  - {question: "Berapa harga sapi limosin?", user: admin, no_answer: true}
+  - {question: "Siapa presiden Indonesia?", user: admin, no_answer: true}

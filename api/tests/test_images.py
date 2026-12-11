@@ -39,8 +39,8 @@ def test_scanned_page_with_vision_model_gets_a_description():
     [page] = pdf_pages(scanned_pdf("x"), "scan.pdf", reader)
 
     assert page.kind == "vision"
-    assert "Bildbeschreibung: Balkendiagramm" in page.text
-    assert "Text im Bild: Lieferantenbewertung" in page.text
+    assert "Image description: Balkendiagramm" in page.text
+    assert "Text in image: Lieferantenbewertung" in page.text
 
 
 def test_embedded_charts_are_described_when_a_vision_model_is_set():
@@ -50,7 +50,7 @@ def test_embedded_charts_are_described_when_a_vision_model_is_set():
 
     kinds = [p.kind for p in pages]
     assert kinds == ["text", "vision"]
-    assert pages[1].text.startswith("Abbildung auf Seite 1: Balkendiagramm")
+    assert pages[1].text.startswith("Figure on page 1: Balkendiagramm")
 
 
 def test_embedded_charts_are_skipped_without_vision_model():

@@ -196,3 +196,45 @@ def test_report_endpoint(client, report_service):
 def test_report_endpoint_rejects_bad_files(client):
     response = client.post("/reports", files=[("files", ("a.docx", b"x", "application/octet-stream"))])
     assert response.status_code == 400
+
+
+def test_report_in_indonesian_with_indonesian_columns():
+    farm = pd.DataFrame(
+        {
+            "Bulan": ["Jan 2026", "Feb 2026", "Mar 2026"],
+            "Penjualan Target (ekor)": [20, 20, 25],
+            "Penjualan Realisasi (ekor)": [18, 22, 24],
+            "Daya Tetas (%)": [78.2, 80.1, 79.5],
+            "Harga Rata-rata (Rp)": [7200, 7200, 7300],
+        }
+    )
+    client = ScriptedClient("## Ringkasan manajemen\n- Penjualan 64 ekor.")
+
+    report = ReportService(client).build([("lovebird.xlsx", excel({"Data": farm}))], language="id")
+
+    md = report.markdown
+    assert "## Angka kunci (dihitung otomatis)" in md
+    assert "| Penjualan Realisasi (ekor) | 64 |" in md
+    assert "| Daya Tetas (%) | – | 79,27 |" in md  # rates are not summed, decimal comma
+    assert "| Harga Rata-rata (Rp) | – |" in md
+    assert "**Pencapaian target** Penjualan Realisasi (ekor) / Penjualan Target (ekor): 98,46 %" in md
+    assert "+1,3 poin" in md
+    assert "Tulis dalam Bahasa Indonesia" in client.prompts[-1]
+    assert report.title == "Laporan divisi"
+
+
+def test_progress_callback():
+    seen = []
+    ReportService(ScriptedClient("## Management Summary\n- ok")).build(
+        [("vertrieb.xlsx", excel({"S": SALES})), ("produktion_bericht.pdf", text_pdf("Maschine 3 fiel aus."))],
+        language="en",
+        progress=seen.append,
+    )
+    assert [s["message"] for s in seen] == [
+        "Reading vertrieb.xlsx",
+        "Reading produktion_bericht.pdf",
+        "Summarizing documents for Produktion",
+        "Writing the report",
+        "Checking the numbers",
+    ]
+    assert seen[-1]["step"] == seen[-1]["total"] == 5

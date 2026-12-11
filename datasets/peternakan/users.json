@@ -1,0 +1,41 @@
+{
+  "_comment": "Akun demo, kata sandi semuanya: demo. Hash baru: python -m app.users \"katasandi\"",
+  "users": [
+    {
+      "id": "admin",
+      "name": "Pemilik",
+      "department": "Pemilik usaha (admin)",
+      "roles": [
+        "admin"
+      ],
+      "password_hash": "pbkdf2_sha256$200000$UStHVjGQ1a0+DxcGZNrMgQ==$CXwGOk1I3mVqLd9ykSxdVCFIpqkKocl6sXWhqp5a+rg="
+    },
+    {
+      "id": "kandang",
+      "name": "Staf Kandang",
+      "department": "Penetasan itik",
+      "roles": [
+        "bebek"
+      ],
+      "password_hash": "pbkdf2_sha256$200000$lH3WwNDjfC+lrsZSu0itnA==$DxBQ9e51lysxEyZKjCgiMO6ilJQuuDi2oDWxQmkl5mw="
+    },
+    {
+      "id": "toko",
+      "name": "Staf Toko",
+      "department": "Toko lovebird",
+      "roles": [
+        "burung"
+      ],
+      "password_hash": "pbkdf2_sha256$200000$xXwlooZKlBoQVoUV5pYnjw==$j67j8LDJhecwyENqxIeVydIoQw8zPGMCMc0HFxEKix0="
+    },
+    {
+      "id": "keuangan",
+      "name": "Staf Keuangan",
+      "department": "Administrasi & keuangan",
+      "roles": [
+        "keuangan"
+      ],
+      "password_hash": "pbkdf2_sha256$200000$eDtl2ATxHmY9g5cxmo+ZqQ==$SEAw2O0FSONdmWmIq4uB3t6zN+QhFsy4qfotmCHOxAg="
+    }
+  ]
+}

@@ -47,9 +47,9 @@ class ImageReader:
         ocr_text = self.ocr(image)
         parts = []
         if description:
-            parts.append(f"Bildbeschreibung: {description}")
+            parts.append(f"Image description: {description}")
         if ocr_text:
-            parts.append(f"Text im Bild: {ocr_text}")
+            parts.append(f"Text in image: {ocr_text}")
         return "\n".join(parts), ("vision" if description else "ocr")
 
 

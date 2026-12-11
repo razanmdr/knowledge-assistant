@@ -2,6 +2,7 @@
 
 `groups` arguments restrict results to documents in those access groups; None means no restriction.
 """
+import logging
 import math
 from dataclasses import dataclass
 
@@ -10,6 +11,8 @@ import psycopg
 from pgvector.psycopg import register_vector
 
 from .users import PUBLIC
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -39,6 +42,16 @@ class PgVectorStore:
 
     def init(self) -> None:
         with self._connect() as conn:
+            existing = conn.execute(
+                """
+                SELECT atttypmod FROM pg_attribute
+                WHERE attrelid = to_regclass('chunks') AND attname = 'embedding'
+                """
+            ).fetchone()
+            if existing and existing[0] != self.dim:
+                # a different embedding model was configured: old vectors are useless, re-index needed
+                log.warning("Embedding size changed (%s -> %s); dropping the old index", existing[0], self.dim)
+                conn.execute("DROP TABLE chunks")
             conn.execute(
                 f"""
                 CREATE TABLE IF NOT EXISTS chunks (

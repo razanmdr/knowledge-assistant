@@ -1,5 +1,6 @@
 """Thin client for a local Ollama server (embeddings, chat and image description)."""
 import base64
+import json
 
 import httpx
 
@@ -37,6 +38,28 @@ class OllamaClient:
         )
         response.raise_for_status()
         return response.json()["message"]["content"]
+
+    def chat_stream(self, messages: list[dict]):
+        """Yield the answer piece by piece as Ollama generates it."""
+        payload = {
+            "model": self.llm_model,
+            "messages": messages,
+            "stream": True,
+            "options": {"temperature": 0.1, "num_ctx": self.num_ctx},
+        }
+        with self.http.stream("POST", "/api/chat", json=payload) as response:
+            response.raise_for_status()
+            for line in response.iter_lines():
+                if not line:
+                    continue
+                data = json.loads(line)
+                if data.get("error"):
+                    raise httpx.HTTPError(data["error"])
+                piece = data.get("message", {}).get("content", "")
+                if piece:
+                    yield piece
+                if data.get("done"):
+                    break
 
     def describe_image(self, png: bytes, prompt: str) -> str:
         if not self.vision_model:

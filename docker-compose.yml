@@ -40,7 +40,7 @@ services:
       - -c
       - |
         until ollama list >/dev/null 2>&1; do sleep 1; done
-        ollama pull ${EMBED_MODEL:-nomic-embed-text}
+        ollama pull ${EMBED_MODEL:-bge-m3}
         ollama pull ${LLM_MODEL:-qwen2.5:7b}
         if [ -n "${VISION_MODEL-qwen2.5vl:3b}" ]; then ollama pull ${VISION_MODEL-qwen2.5vl:3b}; fi
     restart: "no"
@@ -51,15 +51,16 @@ services:
       DATABASE_URL: postgresql://rag:rag@db:5432/rag
       OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
       LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b}
-      EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+      EMBED_MODEL: ${EMBED_MODEL:-bge-m3}
       # set VISION_MODEL= (empty) in .env to skip image descriptions and use OCR only
       VISION_MODEL: ${VISION_MODEL-qwen2.5vl:3b}
       MIN_SCORE: ${MIN_SCORE:-0.4}
-      DOCS_DIR: /data/docs
-      USERS_FILE: /data/users.json
+      # signs login tokens; empty = random, so everyone has to sign in again after a restart
+      JWT_SECRET: ${JWT_SECRET:-}
+      DATA_DIR: /data
     volumes:
-      - ./data/docs:/data/docs:ro
-      - ./data/users.json:/data/users.json:ro
+      # one folder per dataset: datasets/nordlicht (demo company), datasets/peternakan (ducks & lovebirds)
+      - ./datasets/${DATASET:-nordlicht}:/data:ro
     depends_on:
       db:
         condition: service_healthy

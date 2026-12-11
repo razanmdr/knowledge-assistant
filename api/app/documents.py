@@ -77,7 +77,7 @@ def pdf_pages(data: bytes, source: str, reader: ImageReader) -> list[Page]:
                 break
             description = reader.describe(embedded)
             if description:
-                pages.append(Page(source, number, f"Abbildung auf Seite {number}: {description}", "vision"))
+                pages.append(Page(source, number, f"Figure on page {number}: {description}", "vision"))
                 described += 1
     return pages
 
