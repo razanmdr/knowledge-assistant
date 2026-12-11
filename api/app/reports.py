@@ -14,6 +14,7 @@ from pathlib import PurePath
 import matplotlib
 
 matplotlib.use("Agg")
+import matplotlib.ticker  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
@@ -29,9 +30,10 @@ PERIOD_RE = re.compile(r"monat|month|datum|date|quartal|quarter|periode|period|w
 TARGET_RE = re.compile(r"\b(ziel|target|plan|soll|budget|rencana)\b", re.I)
 ACTUAL_RE = re.compile(r"\b(ist|actual|real|realisasi|aktual)\b", re.I)
 # columns where a total makes no sense (rates, averages, durations)
-RATE_RE = re.compile(r"%|quote|rate|anteil|verfügbar|pünktlich|ratio|durchschnitt|average|\bø|tage|days|dauer|zeit\b|time\b|score|note|persen|rata|\bhari\b|harga|price|preis", re.I)
+RATE_RE = re.compile(r"\(%\)|%\s*$|quote|rate|anteil|verfügbar|pünktlich|ratio|durchschnitt|average|\bø|tage|days|dauer|zeit\b|time\b|score|note|persen|rata|\bhari\b|harga|price|preis", re.I)
+HEADLINE_RE = re.compile(r"total|umsatz|revenue|sales|penjualan|pendapatan|keuntungan|laba|gewinn|profit", re.I)
 # percentages: changes are reported in percentage points, not as a relative change
-PERCENT_RE = re.compile(r"%|quote|rate|anteil|pünktlich|verfügbar|persen", re.I)
+PERCENT_RE = re.compile(r"\(%\)|%\s*$|quote|rate|anteil|pünktlich|verfügbar|persen", re.I)
 NOISE_WORDS = {"bericht", "report", "kpi", "kpis", "kennzahlen", "daten", "data", "monatsbericht", "quartalsbericht", "scan", "laporan", "bulanan"}
 
 TEXT = {
@@ -47,6 +49,8 @@ TEXT = {
         "max": "Maximum",
         "change": "Veränderung",
         "pp": " Pp.",
+        "by": "nach",
+        "share": "Anteil",
         "target": "Zielerreichung",
         "default_title": "Bereichsbericht",
         "unknown_numbers": "Zahlen im Text, die nicht in den Quelldaten stehen",
@@ -88,6 +92,8 @@ TEXT = {
         "max": "Maksimum",
         "change": "Perubahan",
         "pp": " poin",
+        "by": "per",
+        "share": "Porsi",
         "target": "Pencapaian target",
         "headings": ["Ringkasan manajemen", "{divisions}", "Perbandingan antar divisi", "Risiko dan temuan", "Rekomendasi"],
         "system": (
@@ -129,6 +135,8 @@ TEXT = {
         "max": "Maximum",
         "change": "Change",
         "pp": " pp",
+        "by": "by",
+        "share": "Share",
         "target": "Target achievement",
         "default_title": "Division report",
         "unknown_numbers": "Numbers in the text that are not in the source data",
@@ -296,7 +304,10 @@ def division_key(filename: str) -> tuple[str, str]:
     words = [w for w in re.split(r"[\s_\-]+", stem) if w]
     kept = [w for w in words if w.lower() not in NOISE_WORDS and not re.fullmatch(r"(q[1-4]|\d{4}|\d{1,2})", w.lower())]
     kept = kept or words
-    return " ".join(kept).lower(), " ".join(w[:1].upper() + w[1:] for w in kept)
+    def label(word: str) -> str:
+        return word.upper() if len(word) <= 3 and word.isalpha() else word[:1].upper() + word[1:]
+
+    return " ".join(kept).lower(), " ".join(label(w) for w in kept)
 
 
 def read_tables(name: str, data: bytes) -> dict[str, pd.DataFrame]:
@@ -346,6 +357,9 @@ def analyze_table(df: pd.DataFrame, sheet: str) -> dict:
         (c for c in df.columns if PERIOD_RE.search(str(c)) or pd.api.types.is_datetime64_any_dtype(df[c])), None
     )
     numeric = [c for c in df.select_dtypes("number").columns if c != period_col]
+    # a text column such as customer or product marks a list of records, not a time series:
+    # first-to-last changes are meaningless there, totals per customer are useful
+    dimensions = [c for c in df.columns if c != period_col and c not in numeric and df[c].notna().any()]
     labels = df[period_col].map(_label) if period_col is not None else pd.Series([str(i + 1) for i in range(len(df))])
 
     metrics = []
@@ -364,7 +378,7 @@ def analyze_table(df: pd.DataFrame, sheet: str) -> dict:
             "max": float(values.max()),
             "max_at": labels[values.idxmax()],
         }
-        if period_col is not None and len(values) >= 2:
+        if period_col is not None and len(values) >= 2 and not dimensions:
             first, last = float(values.iloc[0]), float(values.iloc[-1])
             metric.update(
                 first=first,
@@ -397,8 +411,16 @@ def analyze_table(df: pd.DataFrame, sheet: str) -> dict:
         "period": f"{labels.iloc[0]} – {labels.iloc[-1]}" if period_col is not None and len(df) else None,
         "metrics": metrics,
         "targets": targets,
+        "breakdowns": [_breakdown(df, dim, numeric[0]) for dim in dimensions[:2]] if numeric else [],
         "_frame": df.assign(_label=labels.values),
     }
+
+
+def _breakdown(df: pd.DataFrame, dimension, metric, top: int = 8) -> dict:
+    totals = df.groupby(df[dimension].astype(str).str.strip(), sort=False)[metric].sum().sort_values(ascending=False)
+    grand = float(totals.sum()) or 1.0
+    rows = [{"name": str(k), "total": float(v), "share_pct": float(v) / grand * 100} for k, v in totals.head(top).items()]
+    return {"by": str(dimension), "metric": str(metric), "rows": rows, "others": max(0, len(totals) - top)}
 
 
 def _label(value) -> str:
@@ -465,6 +487,17 @@ def _facts(division: Division, lang: str) -> dict:
                 "sheet": table["sheet"],
                 "period": table["period"],
                 "metrics": metrics,
+                "totals_by": [
+                    {
+                        "by": b["by"],
+                        "metric": b["metric"],
+                        "rows": [
+                            {"name": r["name"], "total": fmt(r["total"], lang), "share": fmt(r["share_pct"], lang, suffix=" %")}
+                            for r in b["rows"]
+                        ],
+                    }
+                    for b in table.get("breakdowns", [])
+                ],
                 "target_achievement": [
                     {"target": x["target"], "actual": x["actual"], "achievement": fmt(x["achievement_pct"], lang, suffix=" %")}
                     for x in table["targets"]
@@ -507,6 +540,15 @@ def kpi_tables(divisions: list[Division], lang: str) -> str:
                 )
             for x in table["targets"]:
                 rows.append(f"\n**{t['target']}** {x['actual']} / {x['target']}: {fmt(x['achievement_pct'], lang, suffix=' %')}")
+            for b in table.get("breakdowns", []):
+                rows += [
+                    "",
+                    f"**{b['metric']} {t['by']} {b['by']}**",
+                    "",
+                    f"| {b['by']} | {t['total']} | {t['share']} |",
+                    "|---|---:|---:|",
+                    *(f"| {r['name']} | {fmt(r['total'], lang)} | {fmt(r['share_pct'], lang, suffix=' %')} |" for r in b["rows"]),
+                ]
             blocks.append("\n".join(rows))
     return "\n\n".join(blocks) if len(blocks) > 1 else ""
 
@@ -520,17 +562,25 @@ def chart(division: Division, lang: str) -> dict | None:
     table = next(t for t in division.tables if t["sheet"] == sheet)
     panels: list[list[str]] = [[x["target"], x["actual"]] for x in table["targets"]]
     used = {c for pair in panels for c in pair}
-    panels += [[m["column"]] for m in table["metrics"] if m["column"] not in used]
+    rest = [m["column"] for m in table["metrics"] if m["column"] not in used]
+    rest.sort(key=lambda c: 0 if HEADLINE_RE.search(c) else 1)  # revenue and profit first
+    panels += [[c] for c in rest]
     panels = panels[:4]
 
     cols = 2 if len(panels) > 1 else 1
     rows = (len(panels) + 1) // 2
     fig, axes = plt.subplots(rows, cols, figsize=(9, 2.8 * rows), squeeze=False)
     x = list(range(len(df)))
+    few = len(df) <= 4  # two or three periods read better as bars
     for ax, columns in zip(axes.flat, panels):
-        for column in columns:
+        width = 0.8 / len(columns)
+        for i, column in enumerate(columns):
             original = next(c for c in df.columns if str(c) == column)
-            ax.plot(x, df[original], marker="o", linewidth=2, label=column)
+            if few:
+                ax.bar([v + (i - (len(columns) - 1) / 2) * width for v in x], df[original], width=width, label=column)
+            else:
+                ax.plot(x, df[original], marker="o", linewidth=2, label=column)
+        ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: fmt(v, lang)))
         ax.set_title(columns[-1] if len(columns) == 1 else " vs. ".join(columns), fontsize=10)
         ax.set_xticks(x, df["_label"], rotation=45, fontsize=8)
         ax.grid(alpha=0.3)

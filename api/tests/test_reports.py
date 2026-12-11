@@ -238,3 +238,33 @@ def test_progress_callback():
         "Checking the numbers",
     ]
     assert seen[-1]["step"] == seen[-1]["total"] == 5
+
+
+def test_currency_columns_with_a_percent_in_the_name_are_money():
+    df = pd.DataFrame({"Bulan": ["April", "Juni"], "Bagian Investor 40% (Rp)": [100800, 1051600], "Daya Tetas (%)": [70.0, 80.0]})
+    metrics = {m["column"]: m for m in analyze_table(df, "x")["metrics"]}
+
+    assert metrics["Bagian Investor 40% (Rp)"]["is_rate"] is False
+    assert "change_pp" not in metrics["Bagian Investor 40% (Rp)"]
+    assert metrics["Daya Tetas (%)"]["change_pp"] == 10.0
+
+
+def test_transaction_lists_get_totals_per_customer_instead_of_a_trend():
+    sales = pd.DataFrame(
+        {
+            "Tanggal": ["1 Apr", "6 Apr", "10 Apr", "1 Jun"],
+            "Pembeli": ["mb tyas", "mb alik", "mb tyas", "mas andik"],
+            "Penjualan DOD (Rp)": [184000, 480000, 680000, 150000],
+        }
+    )
+    result = analyze_table(sales, "Penjualan")
+
+    assert "change_pct" not in result["metrics"][0]
+    [by_buyer] = result["breakdowns"]
+    assert by_buyer["by"] == "Pembeli"
+    assert [(r["name"], r["total"]) for r in by_buyer["rows"]] == [("mb tyas", 864000), ("mb alik", 480000), ("mas andik", 150000)]
+
+    report = ReportService(ScriptedClient("## Ringkasan manajemen\n- ok")).build([("bebek_dod.xlsx", excel({"Penjualan": sales}))], language="id")
+    assert "| mb tyas | 864.000 | 57,83 % |" in report.markdown
+    assert "**Penjualan DOD (Rp) per Pembeli**" in report.markdown
+    assert report.divisions == ["Bebek DOD"]
