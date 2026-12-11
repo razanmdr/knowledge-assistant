@@ -1,4 +1,7 @@
-"""Vector stores: pgvector for real use, in-memory for tests."""
+"""Vector stores: pgvector for real use, in-memory for tests.
+
+`groups` arguments restrict results to documents in those access groups; None means no restriction.
+"""
 import math
 from dataclasses import dataclass
 
@@ -6,17 +9,21 @@ import numpy as np
 import psycopg
 from pgvector.psycopg import register_vector
 
+from .users import PUBLIC
+
 
 @dataclass
 class Chunk:
     source: str
     page: int | None
     content: str
+    kind: str = "text"
+    access: str = PUBLIC
 
 
 @dataclass
 class Hit(Chunk):
-    score: float  # cosine similarity, 1.0 = identical
+    score: float = 0.0  # cosine similarity, 1.0 = identical
 
 
 class PgVectorStore:
@@ -43,40 +50,59 @@ class PgVectorStore:
                 )
                 """
             )
+            # columns added in v1.1; ALTER keeps existing installations working
+            conn.execute("ALTER TABLE chunks ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'text'")
+            conn.execute(f"ALTER TABLE chunks ADD COLUMN IF NOT EXISTS access text NOT NULL DEFAULT '{PUBLIC}'")
 
     def replace_all(self, chunks: list[Chunk], embeddings: list[list[float]]) -> None:
         rows = [
-            (c.source, c.page, c.content, np.array(e, dtype=np.float32))
+            (c.source, c.page, c.content, c.kind, c.access, np.array(e, dtype=np.float32))
             for c, e in zip(chunks, embeddings, strict=True)
         ]
         with self._connect() as conn, conn.transaction():
             conn.execute("TRUNCATE chunks")
             with conn.cursor() as cur:
                 cur.executemany(
-                    "INSERT INTO chunks (source, page, content, embedding) VALUES (%s, %s, %s, %s)", rows
+                    "INSERT INTO chunks (source, page, content, kind, access, embedding) VALUES (%s, %s, %s, %s, %s, %s)",
+                    rows,
                 )
 
-    def search(self, embedding: list[float], k: int) -> list[Hit]:
+    @staticmethod
+    def _where(groups: list[str] | None) -> tuple[str, tuple]:
+        return ("WHERE access = ANY(%s)", (groups,)) if groups is not None else ("", ())
+
+    def search(self, embedding: list[float], k: int, groups: list[str] | None = None) -> list[Hit]:
         vector = np.array(embedding, dtype=np.float32)
+        where, params = self._where(groups)
         with self._connect() as conn:
             rows = conn.execute(
-                """
-                SELECT source, page, content, 1 - (embedding <=> %s) AS score
-                FROM chunks ORDER BY embedding <=> %s LIMIT %s
+                f"""
+                SELECT source, page, content, kind, access, 1 - (embedding <=> %s) AS score
+                FROM chunks {where} ORDER BY embedding <=> %s LIMIT %s
                 """,
-                (vector, vector, k),
+                (vector, *params, vector, k),
             ).fetchall()
-        return [Hit(source=r[0], page=r[1], content=r[2], score=float(r[3])) for r in rows]
+        return [Hit(r[0], r[1], r[2], r[3], r[4], float(r[5])) for r in rows]
 
-    def stats(self) -> dict:
+    def stats(self, groups: list[str] | None = None) -> dict:
+        where, params = self._where(groups)
         with self._connect() as conn:
-            documents, chunks = conn.execute("SELECT count(DISTINCT source), count(*) FROM chunks").fetchone()
+            documents, chunks = conn.execute(
+                f"SELECT count(DISTINCT source), count(*) FROM chunks {where}", params
+            ).fetchone()
         return {"documents": documents, "chunks": chunks}
 
-    def documents(self) -> list[dict]:
+    def documents(self, groups: list[str] | None = None) -> list[dict]:
+        where, params = self._where(groups)
         with self._connect() as conn:
-            rows = conn.execute("SELECT source, count(*) FROM chunks GROUP BY source ORDER BY source").fetchall()
-        return [{"source": source, "chunks": chunks} for source, chunks in rows]
+            rows = conn.execute(
+                f"""
+                SELECT source, min(access), count(*), bool_or(kind <> 'text')
+                FROM chunks {where} GROUP BY source ORDER BY source
+                """,
+                params,
+            ).fetchall()
+        return [{"source": s, "access": a, "chunks": n, "has_images": bool(i)} for s, a, n, i in rows]
 
 
 class InMemoryStore:
@@ -89,21 +115,27 @@ class InMemoryStore:
     def replace_all(self, chunks: list[Chunk], embeddings: list[list[float]]) -> None:
         self.items = list(zip(chunks, embeddings, strict=True))
 
-    def search(self, embedding: list[float], k: int) -> list[Hit]:
+    def _visible(self, groups: list[str] | None):
+        return [(c, e) for c, e in self.items if groups is None or c.access in groups]
+
+    def search(self, embedding: list[float], k: int, groups: list[str] | None = None) -> list[Hit]:
         scored = [
-            Hit(source=c.source, page=c.page, content=c.content, score=_cosine(embedding, e))
-            for c, e in self.items
+            Hit(c.source, c.page, c.content, c.kind, c.access, _cosine(embedding, e))
+            for c, e in self._visible(groups)
         ]
         return sorted(scored, key=lambda h: h.score, reverse=True)[:k]
 
-    def stats(self) -> dict:
-        return {"documents": len({c.source for c, _ in self.items}), "chunks": len(self.items)}
+    def stats(self, groups: list[str] | None = None) -> dict:
+        visible = self._visible(groups)
+        return {"documents": len({c.source for c, _ in visible}), "chunks": len(visible)}
 
-    def documents(self) -> list[dict]:
-        counts: dict[str, int] = {}
-        for c, _ in self.items:
-            counts[c.source] = counts.get(c.source, 0) + 1
-        return [{"source": s, "chunks": n} for s, n in sorted(counts.items())]
+    def documents(self, groups: list[str] | None = None) -> list[dict]:
+        docs: dict[str, dict] = {}
+        for c, _ in self._visible(groups):
+            d = docs.setdefault(c.source, {"source": c.source, "access": c.access, "chunks": 0, "has_images": False})
+            d["chunks"] += 1
+            d["has_images"] = d["has_images"] or c.kind != "text"
+        return [docs[s] for s in sorted(docs)]
 
 
 def _cosine(a: list[float], b: list[float]) -> float:

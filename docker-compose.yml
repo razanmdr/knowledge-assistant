@@ -42,6 +42,7 @@ services:
         until ollama list >/dev/null 2>&1; do sleep 1; done
         ollama pull ${EMBED_MODEL:-nomic-embed-text}
         ollama pull ${LLM_MODEL:-qwen2.5:7b}
+        if [ -n "${VISION_MODEL-qwen2.5vl:3b}" ]; then ollama pull ${VISION_MODEL-qwen2.5vl:3b}; fi
     restart: "no"
 
   api:
@@ -51,9 +52,14 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
       LLM_MODEL: ${LLM_MODEL:-qwen2.5:7b}
       EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+      # set VISION_MODEL= (empty) in .env to skip image descriptions and use OCR only
+      VISION_MODEL: ${VISION_MODEL-qwen2.5vl:3b}
+      MIN_SCORE: ${MIN_SCORE:-0.4}
       DOCS_DIR: /data/docs
+      USERS_FILE: /data/users.json
     volumes:
       - ./data/docs:/data/docs:ro
+      - ./data/users.json:/data/users.json:ro
     depends_on:
       db:
         condition: service_healthy

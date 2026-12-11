@@ -16,7 +16,7 @@ def test_replace_search_and_stats():
     store.init()
 
     store.replace_all(
-        [Chunk("a.md", None, "alpha"), Chunk("b.pdf", 2, "beta"), Chunk("b.pdf", 3, "gamma")],
+        [Chunk("a.md", None, "alpha"), Chunk("b.pdf", 2, "beta", "ocr", "hr"), Chunk("b.pdf", 3, "gamma", "text", "hr")],
         [[1, 0, 0], [0, 1, 0], [0, 0.9, 0.1]],
     )
 
@@ -25,8 +25,33 @@ def test_replace_search_and_stats():
     assert hits[0].page == 2
     assert hits[0].score == pytest.approx(1.0)
     assert store.stats() == {"documents": 2, "chunks": 3}
-    assert store.documents() == [{"source": "a.md", "chunks": 1}, {"source": "b.pdf", "chunks": 2}]
+    assert store.documents() == [
+        {"source": "a.md", "access": "public", "chunks": 1, "has_images": False},
+        {"source": "b.pdf", "access": "hr", "chunks": 2, "has_images": True},
+    ]
+    assert hits[0].kind == "ocr" and hits[0].access == "hr"
+
+    # access groups filter search, stats and the document list
+    assert [h.content for h in store.search([0, 1, 0], k=3, groups=["public"])] == ["alpha"]
+    assert store.stats(groups=["public"]) == {"documents": 1, "chunks": 1}
+    assert [d["source"] for d in store.documents(groups=["public", "qa"])] == ["a.md"]
 
     # re-ingesting replaces old data instead of duplicating it
     store.replace_all([Chunk("c.txt", None, "delta")], [[1, 1, 1]])
     assert store.stats() == {"documents": 1, "chunks": 1}
+
+
+def test_init_upgrades_a_v1_table():
+    """Installations from v1.0 have no kind/access columns; init() must add them."""
+    store = PgVectorStore(DATABASE_URL, dim=3)
+    with store._connect() as conn:
+        conn.execute("DROP TABLE IF EXISTS chunks")
+        conn.execute(
+            "CREATE TABLE chunks (id bigserial PRIMARY KEY, source text NOT NULL, page int, "
+            "content text NOT NULL, embedding vector(3) NOT NULL)"
+        )
+        conn.execute("INSERT INTO chunks (source, page, content, embedding) VALUES ('old.md', NULL, 'x', '[1,0,0]')")
+
+    store.init()
+
+    assert store.documents() == [{"source": "old.md", "access": "public", "chunks": 1, "has_images": False}]

@@ -1,55 +1,67 @@
-import { useEffect, useRef, useState } from "react";
-import Markdown from "react-markdown";
-import { api } from "./api.js";
+import { useEffect, useState } from "react";
+import { api, setUser } from "./api.js";
+import ChatView from "./ChatView.jsx";
+import ReportView from "./ReportView.jsx";
+import { load, save } from "./storage.js";
 
-const EXAMPLES = [
-  "What is the warranty period of the NL-200 lens module?",
-  "Wie läuft die Wareneingangsprüfung ab?",
-  "How do I request VPN access?",
-];
-const STORAGE_KEY = "knowledge-assistant.chats";
+const USER_KEY = "knowledge-assistant.user";
+const chatsKey = (userId) => `knowledge-assistant.chats.${userId}`;
+const GROUP_LABELS = { hr: "HR", qa: "QA" };
 
 const newChat = () => ({ id: `${Date.now()}-${Math.random()}`, title: "New chat", messages: [] });
 
-function loadChats() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    if (Array.isArray(saved) && saved.length) return saved;
-  } catch {
-    /* storage unavailable or corrupt: start fresh */
-  }
-  return [newChat()];
+function loadChats(userId) {
+  const saved = load(chatsKey(userId), null);
+  return Array.isArray(saved) && saved.length ? saved : [newChat()];
 }
 
 export default function App() {
-  const [chats, setChats] = useState(loadChats);
+  const [users, setUsers] = useState([]);
+  const [userId, setUserId] = useState(() => load(USER_KEY, ""));
+  const [view, setView] = useState("chat");
+  const [chats, setChats] = useState(() => loadChats(userId));
   const [activeId, setActiveId] = useState(() => chats[0].id);
-  const [question, setQuestion] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [indexing, setIndexing] = useState(false);
   const [documents, setDocuments] = useState(null);
-  const [error, setError] = useState("");
-  const endRef = useRef(null);
+  const [indexing, setIndexing] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [report, setReport] = useState(null);
 
+  const user = users.find((u) => u.id === userId);
+  const isAdmin = user?.roles.includes("admin");
   const active = chats.find((c) => c.id === activeId) ?? chats[0];
+
+  setUser(userId);
+
+  // Load the demo users once; pick the saved one, else the first admin.
+  useEffect(() => {
+    api("/users")
+      .then((list) => {
+        setUsers(list);
+        if (!list.some((u) => u.id === userId)) {
+          switchUser((list.find((u) => u.roles.includes("admin")) ?? list[0])?.id ?? "");
+        }
+      })
+      .catch(() => setUsers([]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const loadDocuments = () => api("/documents").then(setDocuments).catch(() => setDocuments(null));
 
   useEffect(() => {
     loadDocuments();
-  }, []);
+  }, [userId]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
-    } catch {
-      /* ignore: history just won't persist */
-    }
-  }, [chats]);
+  useEffect(() => save(chatsKey(userId), chats), [chats, userId]);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [active.messages.length, loading]);
+  function switchUser(id) {
+    setUser(id);
+    setUserId(id);
+    save(USER_KEY, id);
+    const userChats = loadChats(id);
+    setChats(userChats);
+    setActiveId(userChats[0].id);
+    setNotice("");
+  }
 
   const addMessage = (chatId, message) =>
     setChats((all) =>
@@ -64,67 +76,75 @@ export default function App() {
       ),
     );
 
-  async function ask(text) {
-    const q = text.trim();
-    if (!q || loading) return;
-    const chatId = active.id;
-    setQuestion("");
-    setError("");
-    addMessage(chatId, { role: "user", text: q });
-    setLoading(true);
-    try {
-      const res = await api("/ask", { method: "POST", body: JSON.stringify({ question: q }) });
-      addMessage(chatId, { role: "assistant", text: res.answer, sources: res.sources });
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function reindex() {
-    setIndexing(true);
-    setError("");
-    try {
-      await api("/ingest", { method: "POST" });
-      await loadDocuments();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setIndexing(false);
-    }
-  }
-
   function startNewChat() {
+    setView("chat");
     if (active.messages.length === 0) return;
     const chat = newChat();
     setChats((all) => [chat, ...all]);
     setActiveId(chat.id);
-    setError("");
+  }
+
+  async function reindex() {
+    setIndexing(true);
+    setNotice("");
+    try {
+      await api("/ingest", { method: "POST" });
+      await loadDocuments();
+    } catch (e) {
+      setNotice(e.message);
+    } finally {
+      setIndexing(false);
+    }
   }
 
   const totalChunks = documents?.reduce((sum, d) => sum + d.chunks, 0) ?? 0;
 
   return (
     <div className="layout">
-      <aside className="sidebar">
+      <aside className="sidebar no-print">
         <div className="brand">
           <span className="logo">KA</span>
           <span>Knowledge Assistant</span>
         </div>
 
-        <button className="new-chat" onClick={startNewChat}>
-          + New chat
-        </button>
+        {users.length > 0 && (
+          <label className="user-switch">
+            <span className="small muted">Signed in as (demo)</span>
+            <select value={userId} onChange={(e) => switchUser(e.target.value)} aria-label="User">
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name} · {u.department}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
-        <nav className="section">
-          <h2>Chats</h2>
+        <div className="nav">
+          <button className={view === "chat" ? "active" : ""} onClick={() => setView("chat")}>
+            Chat
+          </button>
+          <button className={view === "report" ? "active" : ""} onClick={() => setView("report")}>
+            Create report
+          </button>
+        </div>
+
+        <nav className="section chats">
+          <div className="section-head">
+            <h2>Chats</h2>
+            <button className="link" onClick={startNewChat}>
+              + New chat
+            </button>
+          </div>
           <ul className="chat-list">
             {chats.map((c) => (
               <li key={c.id}>
                 <button
-                  className={c.id === active.id ? "active" : ""}
-                  onClick={() => setActiveId(c.id)}
+                  className={view === "chat" && c.id === active.id ? "active" : ""}
+                  onClick={() => {
+                    setActiveId(c.id);
+                    setView("chat");
+                  }}
                   title={c.title}
                 >
                   {c.title}
@@ -137,23 +157,36 @@ export default function App() {
         <section className="section documents">
           <div className="section-head">
             <h2>Documents</h2>
-            <button className="link" onClick={reindex} disabled={indexing}>
-              {indexing ? "Indexing…" : "Re-index"}
-            </button>
+            {isAdmin && (
+              <button className="link" onClick={reindex} disabled={indexing}>
+                {indexing ? "Indexing…" : "Re-index"}
+              </button>
+            )}
           </div>
           {documents === null ? (
             <p className="muted small">API offline</p>
           ) : documents.length === 0 ? (
-            <p className="muted small">Nothing indexed yet. Click Re-index.</p>
+            <p className="muted small">{isAdmin ? "Nothing indexed yet. Click Re-index." : "No documents for your role."}</p>
           ) : (
             <ul className="doc-list">
               {documents.map((d) => (
                 <li key={d.source} title={d.source}>
                   <span className="doc-icon">{d.source.split(".").pop().toUpperCase()}</span>
                   <span className="doc-name">{d.source}</span>
+                  {d.has_images && <span className="badge" title="Contains scanned pages or images">IMG</span>}
+                  {d.access !== "public" && (
+                    <span className="badge restricted" title={`Only for role ${d.access}`}>
+                      {GROUP_LABELS[d.access] ?? d.access}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
+          )}
+          {notice && (
+            <p className="error small" role="alert">
+              {notice}
+            </p>
           )}
           <p className="muted small" data-testid="stats">
             {documents ? `${documents.length} documents · ${totalChunks} chunks` : ""}
@@ -162,84 +195,12 @@ export default function App() {
       </aside>
 
       <div className="main">
-        <header className="topbar">
-          <h1>{active.title}</h1>
-          <span className="muted small">Answers only from indexed documents, with sources</span>
-        </header>
-
-        <main className="chat">
-          <div className="thread">
-            {active.messages.length === 0 && (
-              <div className="empty">
-                <h2>How can I help?</h2>
-                <p className="muted">Ask about products, processes or IT, in English or German.</p>
-                <div className="examples">
-                  {EXAMPLES.map((example) => (
-                    <button key={example} className="example" onClick={() => ask(example)}>
-                      {example}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {active.messages.map((message, i) => (
-              <Message key={i} {...message} />
-            ))}
-            {loading && <div className="msg assistant muted">Searching documents…</div>}
-            <div ref={endRef} />
-          </div>
-        </main>
-
-        <div className="composer-wrap">
-          {error && (
-            <div className="error" role="alert">
-              {error}
-            </div>
-          )}
-          <form
-            className="composer"
-            onSubmit={(e) => {
-              e.preventDefault();
-              ask(question);
-            }}
-          >
-            <input
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask a question…"
-              aria-label="Question"
-            />
-            <button type="submit" disabled={loading || !question.trim()}>
-              Send
-            </button>
-          </form>
-        </div>
+        {view === "chat" ? (
+          <ChatView key={`${userId}-${active.id}`} chat={active} onMessage={addMessage} />
+        ) : (
+          <ReportView report={report} onReport={setReport} />
+        )}
       </div>
-    </div>
-  );
-}
-
-function Message({ role, text, sources }) {
-  return (
-    <div className={`msg ${role}`} data-testid={`msg-${role}`}>
-      <div className="text">{role === "assistant" ? <Markdown>{text}</Markdown> : text}</div>
-      {sources?.length > 0 && (
-        <details className="sources">
-          <summary>{sources.length} sources</summary>
-          <ol>
-            {sources.map((s, i) => (
-              <li key={i}>
-                <strong>
-                  {s.source}
-                  {s.page ? `, p. ${s.page}` : ""}
-                </strong>{" "}
-                <span className="muted">({Math.round(s.score * 100)}% match)</span>
-                <p>{s.excerpt}</p>
-              </li>
-            ))}
-          </ol>
-        </details>
-      )}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import re
 from dataclasses import dataclass
 
 from .documents import chunk_text, load_pages
+from .images import ImageReader
 from .store import Chunk, Hit
 
 # nomic-embed-text expects these task prefixes; they noticeably improve retrieval.
@@ -45,20 +46,21 @@ class Answer:
 
 
 class RagService:
-    def __init__(self, store, client, top_k: int = 4, min_score: float = 0.0):
+    def __init__(self, store, client, top_k: int = 4, min_score: float = 0.0, image_reader: ImageReader | None = None):
         self.store = store
         self.client = client
         self.top_k = top_k
         self.min_score = min_score
+        self.image_reader = image_reader or ImageReader(ocr_enabled=False)
 
     def ingest(self, docs_dir: str) -> dict:
         chunks = [
-            Chunk(page.source, page.page, piece)
-            for page in load_pages(docs_dir)
+            Chunk(page.source, page.page, piece, page.kind, page.access)
+            for page in load_pages(docs_dir, self.image_reader)
             for piece in chunk_text(page.text)
         ]
         if not chunks:
-            raise ValueError(f"No .pdf, .md or .txt documents found in {docs_dir}")
+            raise ValueError(f"No .pdf, .md, .txt or image documents found in {docs_dir}")
 
         embeddings: list[list[float]] = []
         for i in range(0, len(chunks), EMBED_BATCH):
@@ -68,13 +70,13 @@ class RagService:
         self.store.replace_all(chunks, embeddings)
         return self.store.stats()
 
-    def ask(self, question: str) -> Answer:
+    def ask(self, question: str, groups: list[str] | None = None) -> Answer:
         if self.store.stats()["chunks"] == 0:
             return Answer("No documents are indexed yet. Click 'Re-index' first.", [])
 
         language = detect_language(question)
         [query_embedding] = self.client.embed([QUERY_PREFIX + question])
-        hits = [h for h in self.store.search(query_embedding, self.top_k) if h.score >= self.min_score]
+        hits = [h for h in self.store.search(query_embedding, self.top_k, groups) if h.score >= self.min_score]
         if not hits:
             return Answer(NOT_FOUND[language], [])
 

@@ -19,8 +19,8 @@ def test_documents_lists_indexed_files(client):
     client.post("/ingest")
 
     assert client.get("/documents").json() == [
-        {"source": "vpn.txt", "chunks": 1},
-        {"source": "warranty.md", "chunks": 1},
+        {"source": "vpn.txt", "access": "public", "chunks": 1, "has_images": False},
+        {"source": "warranty.md", "access": "public", "chunks": 1, "has_images": False},
     ]
 
 
@@ -31,7 +31,7 @@ def test_ingest_empty_folder_returns_400(client, docs_dir):
     response = client.post("/ingest")
 
     assert response.status_code == 400
-    assert "No .pdf, .md or .txt documents" in response.json()["detail"]
+    assert "No .pdf, .md, .txt or image documents" in response.json()["detail"]
 
 
 def test_ask_before_ingest_explains_what_to_do(client):

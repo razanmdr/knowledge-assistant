@@ -1,4 +1,7 @@
-Put the documents the assistant should know about in this folder (.pdf, .md, .txt),
-then click "Re-index" in the web app.
+Put the documents the assistant should know about in this folder (.pdf, .md, .txt, .png, .jpg),
+then click "Re-index" in the web app (admins only).
 
-The three sample .md documents describe "Nordlicht Optics", a fictional company made up for this demo.
+Files directly in this folder are public. Files in a sub-folder are only visible to users
+whose roles (data/users.json) include the folder name, e.g. hr/ for the role "hr".
+
+All sample documents describe "Nordlicht Optics", a fictional company made up for this demo.

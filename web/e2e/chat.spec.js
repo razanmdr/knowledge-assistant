@@ -1,25 +1,17 @@
 import { expect, test } from "@playwright/test";
+import { USERS, doc, json } from "./fixtures.js";
 
-const json = (body, status = 200) => ({
-  status,
-  contentType: "application/json",
-  body: JSON.stringify(body),
-});
-
-const DOCS = [
-  { source: "handbook.pdf", chunks: 7 },
-  { source: "it-faq.md", chunks: 2 },
-  { source: "nl-200-datasheet.md", chunks: 3 },
-];
+const DOCS = [doc("handbook.pdf", 7, "public", true), doc("it-faq.md", 2), doc("nl-200-datasheet.md", 3)];
 
 test.beforeEach(async ({ page }) => {
+  await page.route("**/api/users", (route) => route.fulfill(json(USERS)));
   await page.route("**/api/documents", (route) => route.fulfill(json(DOCS)));
 });
 
 test("lists indexed documents in the sidebar", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("stats")).toHaveText("3 documents · 12 chunks");
-  await expect(page.locator(".doc-list li")).toHaveText(["PDFhandbook.pdf", "MDit-faq.md", "MDnl-200-datasheet.md"]);
+  await expect(page.locator(".doc-list li")).toHaveText(["PDFhandbook.pdfIMG", "MDit-faq.md", "MDnl-200-datasheet.md"]);
 });
 
 test("asks a question and shows the answer with sources", async ({ page }) => {
@@ -29,8 +21,8 @@ test("asks a question and shows the answer with sources", async ({ page }) => {
       json({
         answer: "The warranty is 24 months [1].",
         sources: [
-          { source: "nl-200-datasheet.md", page: null, score: 0.82, excerpt: "Warranty: 24 months" },
-          { source: "handbook.pdf", page: 4, score: 0.61, excerpt: "General terms" },
+          { source: "nl-200-datasheet.md", page: null, score: 0.82, excerpt: "Warranty: 24 months", kind: "text", access: "public" },
+          { source: "handbook.pdf", page: 4, score: 0.61, excerpt: "General terms", kind: "ocr", access: "hr" },
         ],
       }),
     );
@@ -46,7 +38,7 @@ test("asks a question and shows the answer with sources", async ({ page }) => {
 
   await answer.getByText("2 sources").click();
   await expect(answer).toContainText("nl-200-datasheet.md");
-  await expect(answer).toContainText("handbook.pdf, p. 4");
+  await expect(answer).toContainText("handbook.pdf, p. 4 OCRHR");
   await expect(answer).toContainText("82% match");
 });
 
@@ -69,7 +61,7 @@ test("example question chip sends the question", async ({ page }) => {
   await page.route("**/api/ask", (route) => route.fulfill(json({ answer: "Open an IT ticket.", sources: [] })));
 
   await page.goto("/");
-  await page.getByRole("button", { name: "How do I request VPN access?" }).click();
+  await page.getByRole("button", { name: "Wie viele Reklamationen hatte Optikwerk?" }).click();
 
   await expect(page.getByTestId("msg-assistant")).toHaveText("Open an IT ticket.");
 });
@@ -127,7 +119,7 @@ test("chat history survives a reload", async ({ page }) => {
   await page.route("**/api/ask", (route) => route.fulfill(json({ answer: "Open an IT ticket.", sources: [] })));
 
   await page.goto("/");
-  await page.getByRole("button", { name: "How do I request VPN access?" }).click();
+  await page.getByRole("button", { name: "Wie viele Reklamationen hatte Optikwerk?" }).click();
   await expect(page.getByTestId("msg-assistant")).toHaveText("Open an IT ticket.");
 
   await page.reload();

@@ -1,0 +1,8 @@
+{
+  "users": [
+    { "id": "lena", "name": "Lena Schmidt", "department": "IT (Admin)", "roles": ["admin"] },
+    { "id": "anna", "name": "Anna Becker", "department": "Personal (HR)", "roles": ["hr"] },
+    { "id": "max", "name": "Max Weber", "department": "Qualitätssicherung", "roles": ["qa"] },
+    { "id": "guest", "name": "Gast", "department": "Ohne Anmeldung", "roles": [] }
+  ]
+}

@@ -1,3 +1,4 @@
+import dataclasses
 import hashlib
 import math
 import re
@@ -5,9 +6,19 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app, get_service
+from app.config import settings
+from app.main import app, get_report_service, get_service, get_users
 from app.rag import RagService
+from app.reports import ReportService
 from app.store import InMemoryStore
+from app.users import GUEST, User
+
+USERS = {
+    "anna": User("anna", "Anna Becker", "Personal", ("hr",)),
+    "max": User("max", "Max Weber", "Qualität", ("qa",)),
+    "lena": User("lena", "Lena Schmidt", "IT", ("admin",)),
+    "guest": GUEST,
+}
 
 DIM = 128
 
@@ -17,13 +28,18 @@ class FakeClient:
 
     def __init__(self):
         self.last_messages = None
+        self.chat_calls = 0
 
     def embed(self, texts):
         return [self._vector(t) for t in texts]
 
-    def chat(self, messages):
+    def chat(self, messages, model=None):
         self.last_messages = messages
+        self.chat_calls += 1
         return "Fake answer [1]"
+
+    def describe_image(self, png, prompt):
+        return "Balkendiagramm Ausschussquote 2026: Januar 2,1 %, Februar 3,4 %"
 
     @staticmethod
     def _vector(text):
@@ -52,8 +68,16 @@ def service():
 
 
 @pytest.fixture
-def client(service, docs_dir, monkeypatch):
-    monkeypatch.setattr("app.main.settings", type("S", (), {"docs_dir": str(docs_dir)})())
+def report_service():
+    return ReportService(FakeClient())
+
+
+@pytest.fixture
+def client(service, report_service, docs_dir, monkeypatch):
+    monkeypatch.setattr("app.main.settings", dataclasses.replace(settings, docs_dir=str(docs_dir)))
     app.dependency_overrides[get_service] = lambda: service
-    yield TestClient(app)
+    app.dependency_overrides[get_report_service] = lambda: report_service
+    app.dependency_overrides[get_users] = lambda: USERS
+    # tests act as the admin unless they send another X-User header
+    yield TestClient(app, headers={"X-User": "lena"})
     app.dependency_overrides.clear()
